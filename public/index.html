@@ -1,16 +1,29 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff"><title>구역 9 · 스도쿠</title><link rel="stylesheet" href="style.css"></head>
-<body><header><div class="top"><div class="brand"><span class="logo" aria-hidden="true"></span>SECTOR 9</div><nav aria-label="게임 메뉴"><button id="leaderboard" class="help"><i data-icon="cup"></i>전체 랭킹</button><button id="help" class="help"><i data-icon="help"></i> 게임 방법</button></nav></div></header>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff"><title>Sudoku</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="masthead">
+  <h1 lang="en">Sudoku</h1>
+  <nav aria-label="게임 메뉴">
+    <button id="leaderboard" aria-label="전체 랭킹" title="전체 랭킹"><i data-icon="cup"></i></button>
+    <button id="help" aria-label="게임 방법" title="게임 방법"><i data-icon="help"></i></button>
+  </nav>
+</header>
 <main>
-<section class="hero" aria-labelledby="game-title">
-  <div class="hero-copy">
-    <h1 id="game-title">구역 9</h1>
-    <p>아홉 개의 구역을 채우는 스도쿠.</p>
+<section aria-label="스도쿠 게임">
+  <div class="board-head">
+    <div id="levels" role="group" aria-label="난이도"></div>
+    <div class="timer"><span id="time">00:00</span><button id="pause" aria-label="일시 정지"><i data-icon="pause"></i></button></div>
   </div>
-  <div class="diagram" aria-hidden="true"><span class="figure-nine"></span></div>
-</section>
-<section class="play"><div class="board-area"><div class="board-head"><h2><span class="dot"></span>게임 보드</h2><div class="timer"><i data-icon="clock"></i><span id="time">00:00</span><button id="pause" aria-label="일시 정지"><i data-icon="pause"></i></button></div></div><div class="board-wrap"><div id="board" role="group" aria-label="스도쿠 보드"></div><div id="cover" hidden><strong id="cover-title"></strong><span id="result" role="status" hidden></span><button id="retry-score" hidden>점수 다시 등록</button><button id="resume"></button></div></div><div class="progress-label"><span id="mistakes"></span><span>완성도 <strong id="percent"></strong></span></div><div class="track"><div id="progress"></div></div></div>
-<aside><div class="difficulty"><div class="section-title"><i data-icon="levels"></i><h2>난이도</h2></div><div id="levels"></div></div><div class="inputs"><div class="section-title"><i data-icon="grid"></i><h2>숫자 입력</h2></div><div id="pad"></div><div class="tools"><button id="undo"><i data-icon="undo"></i>되돌리기</button><button id="erase"><i data-icon="erase"></i>지우기</button><button id="note" aria-pressed="false"><i data-icon="pen"></i>메모</button></div></div><button class="new" id="new"><i data-icon="refresh"></i>새 게임</button></aside></section><p id="status" role="status"></p></main>
+  <p id="rank-mode" hidden>랭킹 도전</p>
+<div class="board-wrap"><div id="board" role="group" aria-label="스도쿠 보드"></div><div id="cover" hidden><strong id="cover-title"></strong><span id="result" role="status" hidden></span><button id="retry-score" hidden>점수 다시 등록</button><button id="resume"></button></div></div><div class="progress-label"><span id="mistakes"></span><span>완성도 <strong id="percent"></strong></span></div><div class="track"><div id="progress"></div></div>
+  <div id="pad" role="group" aria-label="숫자 입력"></div>
+  <div class="tools">
+    <button id="undo"><i data-icon="undo"></i>되돌리기</button>
+    <button id="erase"><i data-icon="erase"></i>지우기</button>
+    <button id="note" aria-pressed="false"><i data-icon="pen"></i>메모</button>
+    <button id="new"><i data-icon="refresh"></i>새 게임</button>
+  </div>
+</section><p id="status" role="status"></p></main>
 <dialog><h2 id="dialog-title"></h2><p id="dialog-text"></p><div class="actions"><button id="cancel">취소</button><button id="confirm">확인</button></div></dialog>
 <dialog id="rank-dialog" aria-labelledby="rank-title">
 <div class="rank-head"><h2 id="rank-title">전체 플레이어 랭킹</h2><button id="rank-close" aria-label="닫기">×</button></div>

@@ -86,7 +86,7 @@ function render(){
       $('retry-score').hidden=!rank.error || rank.expired;
     }
   }
-  document.querySelector('.board-head h2').lastChild.textContent=state.ranked?'랭킹 도전':'게임 보드';
+  $('rank-mode').hidden=!state.ranked;
   $('pause').innerHTML=icon(state.paused?'play':'pause');
   $('pause').setAttribute('aria-label',state.paused?'계속하기':'일시 정지');
   $('note').setAttribute('aria-pressed',state.memo);
@@ -96,7 +96,7 @@ function render(){
   $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked||Boolean(checkingEvent && state.ranked?.pending?.event===checkingEvent));
   [...$('levels').children].forEach((b,i)=>{b.classList.toggle('active',state.level===i);b.setAttribute('aria-pressed',state.level===i);});
   const pct=Math.round(100*state.values.filter((_,i)=>correct(i)).length/81);
-  $('mistakes').textContent='오답 '+state.mistakes+'회 · −'+(100*state.mistakes).toLocaleString()+'점';
+  $('mistakes').textContent='오답 '+state.mistakes+'회'+(state.mistakes?' · −'+(100*state.mistakes).toLocaleString()+'점':'');
   $('percent').textContent=pct+'%';$('progress').style.width=pct+'%';
   save();
 }
