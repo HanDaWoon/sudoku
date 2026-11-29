@@ -19,14 +19,22 @@ const names=['쉬움','보통','어려움','입문'], key='sudoku-club-v1', digi
 function fresh(level, puzzle=Sudoku.create(level)) {
   return {...puzzle,level,values:[...puzzle.givens],notes:Array(81).fill(0),history:[],mistakes:0,selected:puzzle.givens.indexOf(0),memo:false,elapsed:0,paused:false};
 }
-function load() {
+function load(slot) {
   try {
-    const s=JSON.parse(localStorage.getItem(key));
+    const s=JSON.parse(localStorage.getItem(slot));
     if (s && names[s.level] && (s.ranked || s.solution?.length===81) && [s.givens,s.values,s.notes].every(a=>Array.isArray(a)&&a.length===81) && Sudoku.indices.includes(s.selected) && Array.isArray(s.history)) return s;
   } catch {}
-  return fresh(0);
+  return null;
 }
-let state=load(), since=null, checkingEvent=null;
+const stageKey='sudoku-stages-v1', modeKey='sudoku-mode', clearedKey='sudoku-cleared';
+let rankedBoard=load(key), stageBoard=load(stageKey);
+let cleared=0, lastMode='';
+try {
+  cleared=Math.min(stages.length,Math.max(0,parseInt(localStorage.getItem(clearedKey),10)||0));
+  lastMode=localStorage.getItem(modeKey);
+} catch {}
+let state=(lastMode==='stage' && stageBoard) || rankedBoard || fresh(0);
+let since=null, checkingEvent=null;
 state.mistakes ??= 0;
 function correct(i) {
   const n=state.values[i];
@@ -39,7 +47,7 @@ function score(level, seconds, mistakes) {
   const base=[1000,2000,3000,500][level];
   return Math.max(0,base+Math.floor(base*600/(600+Math.max(1,seconds)))-100*mistakes);
 }
-function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{}}
+function save(){try{localStorage.setItem(state.stage ? stageKey : key,JSON.stringify(state));localStorage.setItem(modeKey,state.stage ? "stage" : "rank");}catch{}}
 function clock(){
   const ms=state.elapsed+(since===null?0:performance.now()-since);
   const seconds=state.ranked
@@ -79,14 +87,37 @@ function render(){
   $('result').hidden=!done;
   $('retry-score').hidden=true;
   if (done) {
-    if (!state.ranked) $('result').textContent='일반 게임 · '+score(state.level, Math.ceil(state.elapsed/1000), state.mistakes).toLocaleString()+'점';
+    if (state.stage) {
+      $('cover-title').textContent=state.stage===stages.length?'100레벨을 모두 클리어했어요!':state.stage+'레벨 클리어!';
+      $('result').textContent=score(state.level, Math.ceil(state.elapsed/1000), state.mistakes).toLocaleString()+'점';
+      $('resume').textContent=state.stage===stages.length?'다시 풀기':'다음 레벨';
+      if(state.stage>cleared){
+        cleared=state.stage;
+        try {localStorage.setItem(clearedKey,String(cleared));} catch {}
+      }
+    } else if (!state.ranked) $('result').textContent='일반 게임 · '+score(state.level, Math.ceil(state.elapsed/1000), state.mistakes).toLocaleString()+'점';
     else {
       const rank=state.ranked;
       $('result').textContent=rank.result ? '전체 랭킹에 반영 · '+rank.result.points.toLocaleString()+'점' : rank.error || '점수 등록 중…';
       $('retry-score').hidden=!rank.error || rank.expired;
     }
   }
+  const inStage=Boolean(state.stage);
   $('rank-mode').hidden=!state.ranked;
+  $('rank-play').setAttribute('aria-pressed',!inStage);
+  $('stage-play').setAttribute('aria-pressed',inStage);
+  $('levels').hidden=inStage;
+  $('stage-label').hidden=!inStage;
+  $('new-label').textContent=inStage?'다시 풀기':'새 게임';
+  if(inStage){
+    const select=$('stage-select');
+    const unlocked=Math.min(stages.length,cleared+1);
+    while(select.length<unlocked){
+      const n=select.length+1;
+      select.add(new Option(String(n),String(n)));
+    }
+    select.value=state.stage;
+  }
   $('pause').innerHTML=icon(state.paused?'play':'pause');
   $('pause').setAttribute('aria-label',state.paused?'계속하기':'일시 정지');
   $('note').setAttribute('aria-pressed',state.memo);
@@ -160,9 +191,43 @@ digits.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.on
 $('erase').onclick=()=>change(0);
 $('note').onclick=()=>{state.memo=!state.memo;render();};
 $('undo').onclick=()=>{const step=state.history.pop();if(step){state.values=step.values;state.notes=step.notes;state.selected=step.i;$('status').textContent='';render();}};
-$('new').onclick=()=>requestGame(state.level);
+function newStage(n){
+  const [board,answer]=stages[n-1];
+  const difficulty=[3,0,1,2][Math.floor((n-1)/25)];
+  return {...fresh(difficulty,{givens:Array.from(board,Number),solution:Array.from(answer,Number)}),stage:n};
+}
+function enterBoard(board){
+  settle();save();
+  if(state.stage)stageBoard=state;else rankedBoard=state;
+  state=board;
+  $('status').textContent='';
+  syncClock();render();
+}
+function selectStage(n){
+  const enter=()=>enterBoard(newStage(n));
+  if(solved() || (!state.history.length && !state.mistakes))enter();
+  else modal('퍼즐을 다시 시작할까요?', '현재 퍼즐의 입력 내용이 지워집니다. 클리어한 레벨은 유지됩니다.', '시작',enter);
+}
+$('stage-select').onchange=event=>{
+  const n=Number(event.target.value);
+  event.target.value=state.stage;
+  selectStage(n);
+};
+$('stage-play').onclick=()=>{
+  if(!state.stage)enterBoard(stageBoard || newStage(Math.min(cleared+1,stages.length)));
+};
+$('rank-play').onclick=()=>{
+  if(!state.stage)return;
+  enterBoard(rankedBoard || fresh(0));
+  resumeRankedGame();
+};
+$('new').onclick=()=>state.stage?selectStage(state.stage):requestGame(state.level);
 $('pause').onclick=()=>{state.paused=!state.paused;syncClock();render();};
-$('resume').onclick=()=>solved()?startRankedGame(state.level):$('pause').click();
+$('resume').onclick=()=>{
+  if(!solved())return $('pause').click();
+  if(state.stage)enterBoard(newStage(Math.min(state.stage+1,stages.length)));
+  else startRankedGame(state.level);
+};
 document.addEventListener('keydown',e=>{
   if(document.querySelector("main").inert||document.querySelector("dialog[open]")||state.paused||solved()||e.ctrlKey||e.metaKey||e.altKey)return;
   if(/^[1-9]$/.test(e.key))change(Number(e.key));

@@ -101,3 +101,8 @@ dialog p { white-space: pre-line; font-size: 14px; line-height: 1.65; margin: 12
   #levels button { padding-inline: 9px; }
   .tools button { flex-direction: column; gap: 4px; min-height: 48px; font-size: 11px; }
 }
+.mode-switch { display: flex; gap: 3px; padding: 3px; margin-bottom: 12px; background: var(--peer); border-radius: 7px; }
+.mode-switch button { flex: 1; min-height: 36px; border-radius: 5px; font-size: 14px; }
+.mode-switch button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+#stage-label { font-size: 14px; color: var(--muted); }
+#stage-select { padding: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }

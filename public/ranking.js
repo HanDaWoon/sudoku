@@ -127,7 +127,7 @@ async function submitScore() {
   }
 }
 $('retry-score').onclick=submitScore;
-if(state.ranked && solved())submitScore();
+
 
 async function checkRankedInput() {
   const rank=state.ranked, input=rank?.pending;
@@ -157,9 +157,13 @@ async function checkRankedInput() {
     }
   }
 }
-if(state.ranked?.pending)checkRankedInput();
-
-if(!state.ranked && !state.paused && !state.history.length && !state.mistakes &&
-   state.values.every((n,i)=>n===state.givens[i]) && !state.notes.some(Boolean)){
-  startRankedGame(state.level);
+function resumeRankedGame(){
+  if(state.stage)return;
+  if(state.ranked?.pending)checkRankedInput();
+  if(state.ranked && solved())submitScore();
+  if(!state.ranked && !state.paused && !state.history.length && !state.mistakes &&
+     state.values.every((n,i)=>n===state.givens[i]) && !state.notes.some(Boolean)){
+    startRankedGame(state.level);
+  }
 }
+resumeRankedGame();

@@ -14,7 +14,11 @@
 </header>
 <main>
 <section aria-label="스도쿠 게임">
+  <div class="mode-switch" role="group" aria-label="게임 모드">
+    <button id="rank-play">랭킹전</button><button id="stage-play">레벨 모드</button>
+  </div>
   <div class="board-head">
+    <label id="stage-label" hidden>레벨 <select id="stage-select" aria-label="플레이할 레벨"></select> / 100</label>
     <div id="levels" role="group" aria-label="난이도"></div>
     <div class="timer"><span id="time">00:00</span><button id="pause" aria-label="일시 정지"><i data-icon="pause"></i></button></div>
   </div>
@@ -25,7 +29,7 @@
     <button id="undo"><i data-icon="undo"></i>되돌리기</button>
     <button id="erase"><i data-icon="erase"></i>지우기</button>
     <button id="note" aria-pressed="false"><i data-icon="pen"></i>메모</button>
-    <button id="new"><i data-icon="refresh"></i>새 게임</button>
+    <button id="new"><i data-icon="refresh"></i><span id="new-label">새 게임</span></button>
   </div>
 </section><p id="status" role="status"></p></main>
 <dialog><h2 id="dialog-title"></h2><p id="dialog-text"></p><div class="actions"><button id="cancel">취소</button><button id="confirm">확인</button></div></dialog>
@@ -37,4 +41,4 @@
 <details><summary>점수 계산 방법</summary><p>기본 점수는 입문 500점, 쉬움 1,000점, 보통 2,000점, 어려움 3,000점입니다. 여기에 기본 점수 × 600 ÷ (600 + 완료 시간(초))의 정수 부분을 더합니다. 오답 한 번당 100점을 빼며 최저 점수는 0점입니다. 동점이면 완료 시간이 짧은 기록이 앞섭니다.</p></details>
 </form>
 </dialog>
-<script src="puzzle.js"></script><script src="game.js"></script><script src="ranking.js"></script></body></html>
+<script src="puzzle.js"></script><script src="stages.js"></script><script src="game.js"></script><script src="ranking.js"></script></body></html>
