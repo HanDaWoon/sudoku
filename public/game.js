@@ -91,6 +91,7 @@ function render(){
   $('pause').disabled=done||syncing;
   $('resume').disabled=syncing;
   if(state.ranked?.pauseTarget===true && !syncing)$('resume').textContent='일시정지 다시 시도';
+  $('resume').dataset.action=state.paused && state.ranked?.pauseTarget!==true?'resume':'';
   $('result').hidden=!done;
   $('retry-score').hidden=true;
   if (done) {
