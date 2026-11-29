@@ -52,9 +52,9 @@ nav svg { width: 20px; height: 20px; }
 .peer { background: var(--peer); }
 .match { background: var(--accent); }
 .cell.selected { background: var(--accent); box-shadow: inset 0 0 0 1.5px #697b95; }
-.cell.user { color: #35455c; font-weight: 450; }
+.cell.user { color: #24589a; font-weight: 700; }
 .cell.error { text-decoration: underline wavy; text-underline-offset: 3px; }
-.notes { display: grid; grid-template-columns: repeat(3,1fr); width: 92%; height: 94%; align-items: center; font: 500 clamp(8px,1vw,12px)/1 var(--mono); }
+.notes { color: #35455c; display: grid; grid-template-columns: repeat(3,1fr); width: 92%; height: 94%; align-items: center; font: 500 clamp(8px,1vw,12px)/1 var(--mono); }
 #cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--accent); }
 #cover-title { font-size: 22px; }
 #cover button, #confirm, .new { border-radius: 5px; background: var(--ink); color: white; font-weight: 700; padding: 12px 18px; }
