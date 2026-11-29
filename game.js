@@ -1,0 +1,131 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const paths = {
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 3h.01"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  pause:'<path d="M9 6v12m6-12v12" stroke-width="3"/>',
+  play:'<path d="m8 5 10 7-10 7Z"/>',
+  levels:'<path d="M5 18v-4m7 4V9m7 9V4" stroke-width="3"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  undo:'<path d="m9 4-6 6 6 6m-5-6h10a6 6 0 0 1 0 12"/>',
+  erase:'<path d="m3 14 10-11 8 8-10 10H9Zm4-5 8 8m-4 4h10"/>',
+  pen:'<path d="m4 16 12-12a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1Zm10-10 4 4"/>',
+  refresh:'<path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6m-5 5a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/>'
+};
+function icon(name) {return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';}
+document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML=icon(el.dataset.icon));
+const names=['쉬움','보통','어려움'], key='sudoku-club-v1', digits=[1,2,3,4,5,6,7,8,9];
+function fresh(level) {
+  const puzzle=Sudoku.create(level);
+  return {...puzzle,level,values:[...puzzle.givens],notes:Array(81).fill(0),history:[],selected:puzzle.givens.indexOf(0),memo:false,elapsed:0,paused:false};
+}
+function load() {
+  try {
+    const s=JSON.parse(localStorage.getItem(key));
+    if (s && names[s.level] && [s.solution,s.givens,s.values,s.notes].every(a=>Array.isArray(a)&&a.length===81) && Sudoku.indices.includes(s.selected) && Array.isArray(s.history)) return s;
+  } catch {}
+  return fresh(0);
+}
+let state=load(), since=null;
+const solved=()=>state.values.every((n,i)=>n===state.solution[i]);
+function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{}}
+function clock(){
+  const ms=state.elapsed+(since===null?0:performance.now()-since);
+  const seconds=Math.floor(ms/1000);
+  $('time').textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function settle(){if(since!==null)state.elapsed+=performance.now()-since;since=null;}
+function syncClock(){settle();if(!document.hidden&&!state.paused&&!solved()&&!dialog.open)since=performance.now();clock();save();}
+function peers(i,j){return Sudoku.units[i].some(u=>Sudoku.units[j].includes(u));}
+const dialog=document.querySelector('dialog');
+const cells=Sudoku.indices.map(i=>{
+  const b=document.createElement('button');
+  b.onclick=()=>{if(!state.paused&&!solved()){state.selected=i;render();}};
+  $('board').append(b);
+  return b;
+});
+function render(){
+  const done=solved(), locked=done||state.paused, selected=state.selected;
+  cells.forEach((b,i)=>{
+    const n=state.values[i], row=Math.floor(i/9);
+    b.className=['cell',[2,5].includes(row)?'block-end':'',row===8?'last-row':'',
+      state.givens[i]?'':'user',i===selected?'selected':n&&n===state.values[selected]?'match':peers(i,selected)?'peer':'',
+      n&&n!==state.solution[i]?'error':''].join(' ');
+    b.tabIndex=!locked&&i===selected?0:-1;
+    b.setAttribute('aria-pressed',i===selected);
+    const notes=digits.filter(d=>state.notes[i]&(1<<d));
+    b.setAttribute('aria-label', (row+1)+'행 '+(i%9+1)+'열, '+(n?(state.givens[i]?'주어진 숫자 ':'입력한 숫자 ')+n:'빈칸')+(notes.length?', 메모 '+notes.join(' '):''));
+    if(!n && notes.length)b.innerHTML='<span class="notes">'+digits.map(d=>'<span>'+(notes.includes(d)?d:'')+'</span>').join('')+'</span>';
+    else b.textContent=n||'';
+  });
+  $('board').inert=locked;
+  $('cover').hidden=!locked;
+  $('cover-title').textContent=done?'퍼즐을 완성했어요!':'잠시 쉬어가세요';
+  $('resume').textContent=done?'다음 퍼즐':'계속하기';
+  $('pause').disabled=done;
+  $('pause').innerHTML=icon(state.paused?'play':'pause');
+  $('pause').setAttribute('aria-label',state.paused?'계속하기':'일시 정지');
+  $('note').setAttribute('aria-pressed',state.memo);
+  $('note').disabled=locked;
+  $('undo').disabled=locked||!state.history.length;
+  $('erase').disabled=locked||Boolean(state.givens[selected])||!(state.values[selected]||state.notes[selected]);
+  $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked);
+  [...$('levels').children].forEach((b,i)=>{b.classList.toggle('active',state.level===i);b.setAttribute('aria-pressed',state.level===i);});
+  const pct=Math.round(100*state.values.filter((v,i)=>v===state.solution[i]).length/81);
+  $('percent').textContent=pct+'%';$('progress').style.width=pct+'%';
+  save();
+}
+function change(n){
+  const i=state.selected;
+  if(state.paused||solved())return;
+  if(state.givens[i]){$('status').textContent='빈칸을 선택해 주세요.';return;}
+  const memo=state.memo&&n!==0;
+  if(memo&&state.values[i])return;
+  if(!memo&&state.values[i]===n&&!state.notes[i])return;
+  state.history.push({i,values:[...state.values],notes:[...state.notes]});
+  if(state.history.length>100)state.history.shift();
+  if(memo)state.notes[i]^=1<<n;
+  else {
+    state.values[i]=n;state.notes[i]=0;
+    if(n===state.solution[i])Sudoku.indices.forEach(j=>{if(peers(i,j))state.notes[j]&=~(1<<n);});
+  }
+  $('status').textContent=!memo&&n&&n!==state.solution[i]?'다시 생각해 보세요.':'';
+  syncClock();render();
+}
+function begin(level){settle();state=fresh(level);$('status').textContent='';syncClock();render();}
+let confirmed=null;
+function modal(title,body,label,action){
+  $('dialog-title').textContent=title;$('dialog-text').textContent=body;$('confirm').textContent=label;
+  confirmed=action;$('cancel').hidden=!action;dialog.setAttribute('aria-labelledby','dialog-title');dialog.showModal();syncClock();
+}
+function requestGame(level){
+  if(!state.history.length||solved()){begin(level);return;}
+  modal('새 게임을 시작할까요?',names[level]+' 난이도의 새 퍼즐을 시작하면 현재 진행 내용이 사라집니다.','새 게임',()=>begin(level));
+}
+dialog.onclose=syncClock;
+$('confirm').onclick=()=>{dialog.close();if(confirmed)confirmed();};
+$('cancel').onclick=()=>dialog.close();
+$('help').onclick=()=>modal('게임 방법','각 가로줄, 세로줄, 3×3 구역에 1부터 9까지의 숫자가 한 번씩만 들어가도록 채우세요.\n\n빈칸을 누른 뒤 숫자를 선택하세요. 메모를 켜면 후보 숫자를 적거나 지울 수 있어요.','알겠어요',null);
+names.forEach((name,level)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{if(level!==state.level)requestGame(level);};$('levels').append(b);});
+digits.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>change(n);$('pad').append(b);});
+$('erase').onclick=()=>change(0);
+$('note').onclick=()=>{state.memo=!state.memo;render();};
+$('undo').onclick=()=>{const step=state.history.pop();if(step){state.values=step.values;state.notes=step.notes;state.selected=step.i;$('status').textContent='';render();}};
+$('new').onclick=()=>requestGame(state.level);
+$('pause').onclick=()=>{state.paused=!state.paused;syncClock();render();};
+$('resume').onclick=()=>solved()?begin(state.level):$('pause').click();
+document.addEventListener('keydown',e=>{
+  if(dialog.open||state.paused||solved()||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(/^[1-9]$/.test(e.key))change(Number(e.key));
+  else if(['Backspace','Delete','0'].includes(e.key))change(0);
+  else if(e.key.startsWith('Arrow')){
+    const i=state.selected, moves={ArrowLeft:i%9?i-1:i,ArrowRight:i%9<8?i+1:i,ArrowUp:Math.max(i%9,i-9),ArrowDown:Math.min(72+i%9,i+9)};
+    state.selected=moves[e.key]??i;render();cells[state.selected].focus();
+  } else return;
+  e.preventDefault();
+});
+document.addEventListener('visibilitychange',syncClock);
+window.addEventListener('pagehide',()=>{settle();save();});
+window.addEventListener('pageshow',syncClock);
+setInterval(clock,500);
+syncClock();render();
