@@ -1,4 +1,4 @@
-# 스도쿠 클럽
+# 구역 9 · 스도쿠
 
 게임 화면과 전체 플레이어 랭킹 API를 하나의 Cloudflare Worker에서 제공합니다. 공개 순위표는 SQLite 기반 Durable Object에 저장하며 Workers Free에서 사용할 수 있습니다.
 
