@@ -1,0 +1,100 @@
+'use strict';
+const rankDialog=$('rank-dialog');
+const profileKey='sudoku-club-profile';
+let profile;
+try { profile=JSON.parse(localStorage.getItem(profileKey)); } catch {}
+if (!profile?.id) profile={id:crypto.randomUUID(), name:''};
+let listRequest=0, submitting=null;
+
+async function rankingApi(path, body) {
+  const response=await fetch('/api/'+path, body ? {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(15000)
+  } : {cache:'no-store', signal:AbortSignal.timeout(15000)});
+  if (!response.headers.get('Content-Type')?.includes('application/json')) throw new Error('랭킹 서버에 연결하지 못했어요.');
+  const data=await response.json();
+  if (!response.ok) {
+    const failure=new Error(data.message || '요청에 실패했어요.');
+    failure.status=response.status;
+    throw failure;
+  }
+  return data;
+}
+function displayError(e) {
+  return e instanceof TypeError || e.name==='TimeoutError' ? '네트워크 연결을 확인하고 다시 시도해 주세요.' : e.message;
+}
+function showTable(entries) {
+  const container=$('rank-list');
+  if (!entries.length) {container.textContent='아직 기록이 없어요. 첫 기록에 도전하세요.';return;}
+  const wrap=document.createElement('div'), table=document.createElement('table');
+  wrap.className='rank-list-wrap';
+  const header=table.createTHead().insertRow();
+  for (const label of ['순위','닉네임','난이도','시간','점수']) {
+    const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th);
+  }
+  const body=table.createTBody();
+  entries.forEach((entry,i)=>{
+    const row=body.insertRow();
+    const duration=Math.floor(entry.seconds/60)+'분 '+entry.seconds%60+'초';
+    for (const value of [i+1,entry.name,names[entry.level],duration,entry.points.toLocaleString()]){
+      row.insertCell().textContent=value;
+    }
+  });
+  wrap.append(table);container.replaceChildren(wrap);
+}
+async function refreshList() {
+  const version=++listRequest;
+  $('rank-list').textContent='기록을 불러오는 중…';
+  try {
+    const {entries}=await rankingApi('ranking');
+    if(version===listRequest)showTable(entries);
+  } catch(e) {if(version===listRequest)$('rank-list').textContent=displayError(e);}
+}
+$('leaderboard').onclick=()=>{
+  $('nickname').value=profile.name;
+  $('rank-level').value=state.level;
+  $('rank-error').textContent='';
+  rankDialog.showModal();syncClock();refreshList();
+};
+$('rank-close').onclick=()=>rankDialog.close();
+rankDialog.onclose=syncClock;
+$('rank-form').onsubmit=async event=>{
+  event.preventDefault();
+  const name=$('nickname').value.trim(), level=Number($('rank-level').value);
+  if (!name) {$('rank-error').textContent='공개할 닉네임을 입력해 주세요.';return;}
+  const button=$('challenge');
+  if (button.disabled) return;
+  button.disabled=true;
+  $('rank-error').textContent='퍼즐을 준비하고 있어요.';
+  try {
+    const run=await rankingApi('start',{name,level,player:profile.id});
+    if (!rankDialog.open)return;
+    profile.name=name;
+    try {localStorage.setItem(profileKey,JSON.stringify(profile));} catch {}
+    settle();state=fresh(level,{givens:run.givens});
+    state.ranked={id:run.id,localStart:Date.now()};
+    $('status').textContent='랭킹 도전을 시작했어요. 앱을 닫아도 시간은 계속 흐릅니다.';
+    rankDialog.close();syncClock();render();
+  } catch(e) {$('rank-error').textContent=displayError(e);}
+  finally {button.disabled=false;}
+};
+async function submitScore() {
+  const rank=state.ranked;
+  if(!rank||rank.result||rank.expired||submitting===rank.id||!solved())return;
+  submitting=rank.id;
+  delete rank.error;render();
+  try {
+    const result=await rankingApi('finish',{id:rank.id,values:state.values});
+    if(state.ranked!==rank)return;
+    rank.result=result;
+    if(rankDialog.open)refreshList();
+  } catch(e) {
+    if(state.ranked!==rank)return;
+    rank.error=displayError(e);
+    rank.expired=e.status===410;
+  } finally {
+    if(submitting===rank.id)submitting=null;
+    if(state.ranked===rank){clock();render();}
+  }
+}
+$('retry-score').onclick=submitScore;
+if(state.ranked && solved())submitScore();

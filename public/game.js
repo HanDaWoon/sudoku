@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const paths = {
+  cup:'<path d="M7 3h10v5a5 5 0 0 1-10 0Zm0 2H3v2a4 4 0 0 0 5 4m9-6h4v2a4 4 0 0 1-5 4m-4 2v5m-5 3h10m-7-3h4"/>',
   help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 3h.01"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   pause:'<path d="M9 6v12m6-12v12" stroke-width="3"/>',
@@ -15,27 +16,38 @@ const paths = {
 function icon(name) {return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';}
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML=icon(el.dataset.icon));
 const names=['쉬움','보통','어려움'], key='sudoku-club-v1', digits=[1,2,3,4,5,6,7,8,9];
-function fresh(level) {
-  const puzzle=Sudoku.create(level);
+function fresh(level, puzzle=Sudoku.create(level)) {
   return {...puzzle,level,values:[...puzzle.givens],notes:Array(81).fill(0),history:[],selected:puzzle.givens.indexOf(0),memo:false,elapsed:0,paused:false};
 }
 function load() {
   try {
     const s=JSON.parse(localStorage.getItem(key));
-    if (s && names[s.level] && [s.solution,s.givens,s.values,s.notes].every(a=>Array.isArray(a)&&a.length===81) && Sudoku.indices.includes(s.selected) && Array.isArray(s.history)) return s;
+    if (s && names[s.level] && (s.ranked || s.solution?.length===81) && [s.givens,s.values,s.notes].every(a=>Array.isArray(a)&&a.length===81) && Sudoku.indices.includes(s.selected) && Array.isArray(s.history)) return s;
   } catch {}
   return fresh(0);
 }
 let state=load(), since=null;
-const solved=()=>state.values.every((n,i)=>n===state.solution[i]);
+function correct(i) {
+  const n=state.values[i];
+  if (!n) return false;
+  if (!state.ranked) return n===state.solution[i];
+  return !Sudoku.indices.some(j=>j!==i && peers(i,j) && state.values[j]===n);
+}
+const solved=()=>state.values.every((_,i)=>correct(i));
+function score(level, seconds) {
+  const base=1000*(level+1);
+  return base+Math.floor(base*600/(600+Math.max(1,seconds)));
+}
 function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{}}
 function clock(){
   const ms=state.elapsed+(since===null?0:performance.now()-since);
-  const seconds=Math.floor(ms/1000);
+  const seconds=state.ranked
+    ? state.ranked.result?.seconds ?? Math.max(0,Math.floor((Date.now()-state.ranked.localStart)/1000))
+    : Math.floor(ms/1000);
   $('time').textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
 function settle(){if(since!==null)state.elapsed+=performance.now()-since;since=null;}
-function syncClock(){settle();if(!document.hidden&&!state.paused&&!solved()&&!dialog.open)since=performance.now();clock();save();}
+function syncClock(){settle();if(!document.hidden&&!state.paused&&!solved()&&!document.querySelector("dialog[open]"))since=performance.now();clock();save();}
 function peers(i,j){return Sudoku.units[i].some(u=>Sudoku.units[j].includes(u));}
 const dialog=document.querySelector('dialog');
 const cells=Sudoku.indices.map(i=>{
@@ -50,7 +62,7 @@ function render(){
     const n=state.values[i], row=Math.floor(i/9);
     b.className=['cell',[2,5].includes(row)?'block-end':'',row===8?'last-row':'',
       state.givens[i]?'':'user',i===selected?'selected':n&&n===state.values[selected]?'match':peers(i,selected)?'peer':'',
-      n&&n!==state.solution[i]?'error':''].join(' ');
+      n&&!correct(i)?'error':''].join(' ');
     b.tabIndex=!locked&&i===selected?0:-1;
     b.setAttribute('aria-pressed',i===selected);
     const notes=digits.filter(d=>state.notes[i]&(1<<d));
@@ -62,7 +74,18 @@ function render(){
   $('cover').hidden=!locked;
   $('cover-title').textContent=done?'퍼즐을 완성했어요!':'잠시 쉬어가세요';
   $('resume').textContent=done?'다음 퍼즐':'계속하기';
-  $('pause').disabled=done;
+  $('pause').disabled=done||Boolean(state.ranked);
+  $('result').hidden=!done;
+  $('retry-score').hidden=true;
+  if (done) {
+    if (!state.ranked) $('result').textContent='일반 게임 · '+score(state.level, Math.ceil(state.elapsed/1000)).toLocaleString()+'점';
+    else {
+      const rank=state.ranked;
+      $('result').textContent=rank.result ? '전체 랭킹에 반영 · '+rank.result.points.toLocaleString()+'점' : rank.error || '점수 등록 중…';
+      $('retry-score').hidden=!rank.error || rank.expired;
+    }
+  }
+  document.querySelector('.board-head h2').lastChild.textContent=state.ranked?'랭킹 도전':'게임 보드';
   $('pause').innerHTML=icon(state.paused?'play':'pause');
   $('pause').setAttribute('aria-label',state.paused?'계속하기':'일시 정지');
   $('note').setAttribute('aria-pressed',state.memo);
@@ -71,7 +94,7 @@ function render(){
   $('erase').disabled=locked||Boolean(state.givens[selected])||!(state.values[selected]||state.notes[selected]);
   $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked);
   [...$('levels').children].forEach((b,i)=>{b.classList.toggle('active',state.level===i);b.setAttribute('aria-pressed',state.level===i);});
-  const pct=Math.round(100*state.values.filter((v,i)=>v===state.solution[i]).length/81);
+  const pct=Math.round(100*state.values.filter((_,i)=>correct(i)).length/81);
   $('percent').textContent=pct+'%';$('progress').style.width=pct+'%';
   save();
 }
@@ -87,10 +110,11 @@ function change(n){
   if(memo)state.notes[i]^=1<<n;
   else {
     state.values[i]=n;state.notes[i]=0;
-    if(n===state.solution[i])Sudoku.indices.forEach(j=>{if(peers(i,j))state.notes[j]&=~(1<<n);});
+    if(correct(i))Sudoku.indices.forEach(j=>{if(peers(i,j))state.notes[j]&=~(1<<n);});
   }
-  $('status').textContent=!memo&&n&&n!==state.solution[i]?'다시 생각해 보세요.':'';
+  $('status').textContent=!memo&&n&&!correct(i)?'다시 생각해 보세요.':'';
   syncClock();render();
+  if(state.ranked && solved())submitScore();
 }
 function begin(level){settle();state=fresh(level);$('status').textContent='';syncClock();render();}
 let confirmed=null;
@@ -99,7 +123,7 @@ function modal(title,body,label,action){
   confirmed=action;$('cancel').hidden=!action;dialog.setAttribute('aria-labelledby','dialog-title');dialog.showModal();syncClock();
 }
 function requestGame(level){
-  if(!state.history.length||solved()){begin(level);return;}
+  if((!state.history.length&&!state.ranked)||solved()){begin(level);return;}
   modal('새 게임을 시작할까요?',names[level]+' 난이도의 새 퍼즐을 시작하면 현재 진행 내용이 사라집니다.','새 게임',()=>begin(level));
 }
 dialog.onclose=syncClock;
@@ -115,7 +139,7 @@ $('new').onclick=()=>requestGame(state.level);
 $('pause').onclick=()=>{state.paused=!state.paused;syncClock();render();};
 $('resume').onclick=()=>solved()?begin(state.level):$('pause').click();
 document.addEventListener('keydown',e=>{
-  if(dialog.open||state.paused||solved()||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(document.querySelector("dialog[open]")||state.paused||solved()||e.ctrlKey||e.metaKey||e.altKey)return;
   if(/^[1-9]$/.test(e.key))change(Number(e.key));
   else if(['Backspace','Delete','0'].includes(e.key))change(0);
   else if(e.key.startsWith('Arrow')){
