@@ -72,50 +72,22 @@ nav svg { width: 20px; height: 20px; }
   mask-image: radial-gradient(ellipse at center, transparent 20%, #0008 85%);
 }
 .cover-actions { display: grid; justify-items: center; gap: 14px; }
-.mosaic .cover-actions {
-  width: clamp(184px, 52vw, 208px);
-  padding: 24px;
-  gap: 18px;
-  border: 1px solid #dce2ea;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 6px 24px #2837490c;
-}
-#cover.mosaic #cover-title {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -.055em;
-}
-.mosaic #cover-title::before {
-  content: "";
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(var(--ink),var(--ink)) 15px center / 3px 14px no-repeat,
-              linear-gradient(var(--ink),var(--ink)) 22px center / 3px 14px no-repeat,
-              var(--accent);
-}
+#cover.mosaic #cover-title { display: none; }
 #cover.mosaic #resume {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  border-radius: 24px;
-  padding: 10px 14px;
-  font-size: 14px;
-  font-weight: 600;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0;
 }
-#cover.mosaic #resume[data-action="resume"]::before {
+#cover.mosaic #resume::before {
   content: "";
-  border-block: 5px solid transparent;
-  border-left: 8px solid currentColor;
+  border-block: 15px solid transparent;
+  border-left: 24px solid currentColor;
 }
-
 #cover-title { font-size: 22px; }
 #cover button, #confirm, .new { border-radius: 5px; background: var(--ink); color: white; font-weight: 700; padding: 12px 18px; }
 #result { font-weight: 650; text-align: center; padding: 0 10px; }
