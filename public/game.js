@@ -80,7 +80,7 @@ function render(){
     const notes=digits.filter(d=>state.notes[i]&(1<<d));
     b.setAttribute('aria-label', (row+1)+'행 '+(i%9+1)+'열, '+(n&&!correct(i)?'오답, ':'')+(n?(state.givens[i]?'주어진 숫자 ':'입력한 숫자 ')+n:'빈칸')+(notes.length?', 메모 '+notes.join(' '):''));
     if(!n && notes.length)b.innerHTML='<span class="notes">'+digits.map(d=>'<span>'+(notes.includes(d)?d:'')+'</span>').join('')+'</span>';
-    else if (b.textContent!==String(n||'')) b.textContent=n||'';
+    else if (b.firstElementChild || b.textContent!==String(n||'')) b.textContent=n||'';
   });
   $('board').inert=locked;
   $('cover').hidden=!locked;
