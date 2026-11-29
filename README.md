@@ -5,7 +5,7 @@
 ## Cloudflare에 게시
 
 1. Cloudflare 대시보드에서 **Workers & Pages → Create application**을 열고 GitHub 저장소 **HanDaWoon/sudoku**를 연결합니다.
-2. 프로덕션 브랜치는 `main`, 프로젝트 이름은 `sudoku-club`, 루트는 저장소 최상위로 둡니다. 빌드 명령은 비워 두고 배포 명령은 `npm run deploy`를 사용합니다.
+2. 프로덕션 브랜치는 `main`, 프로젝트 이름은 `sudoku`, 루트는 저장소 최상위로 둡니다. 빌드 명령은 비워 두고 배포 명령은 `npm run deploy`를 사용합니다.
 3. 배포 후 Worker의 `workers.dev` 주소를 엽니다. 처음 사용하는 계정은 Workers & Pages에서 계정의 workers.dev 서브도메인을 먼저 선택해야 할 수 있습니다.
 
 CLI로 배포할 때는 Node.js 22.12 이상에서 `npm ci`, `npx wrangler login`, `npm run deploy` 순서로 실행합니다. Wrangler가 정적 파일을 올리고 첫 배포 시 랭킹 저장소를 생성합니다. 로컬에서는 `npm ci` 후 `npm run dev`로 같은 앱을 실행합니다.
