@@ -98,3 +98,33 @@ async function submitScore() {
 }
 $('retry-score').onclick=submitScore;
 if(state.ranked && solved())submitScore();
+
+async function checkRankedInput() {
+  const rank=state.ranked, input=rank?.pending;
+  if (!input || checkingEvent===input.event) return;
+  checkingEvent=input.event;
+  $('status').textContent='입력을 확인하고 있어요.';
+  render();
+  try {
+    const answer=await rankingApi('attempt',{id:rank.id,...input});
+    if(state.ranked!==rank)return;
+    delete rank.pending;
+    state.mistakes=answer.mistakes;
+    if(answer.correct) applyInput(input.cell,input.digit,false);
+    else {
+      $('status').textContent='오답이에요. 100점 감점됐어요.';
+      render();
+    }
+  } catch(e) {
+    if(state.ranked!==rank)return;
+    if(e.status===410 || e.status===409) delete rank.pending;
+    $('status').textContent=displayError(e)+(rank.pending?' 숫자 버튼을 눌러 다시 확인하세요.':'');
+    render();
+  } finally {
+    if(checkingEvent===input.event){
+      checkingEvent=null;
+      if(state.ranked===rank)render();
+    }
+  }
+}
+if(state.ranked?.pending)checkRankedInput();

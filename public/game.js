@@ -17,7 +17,7 @@ function icon(name) {return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="n
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML=icon(el.dataset.icon));
 const names=['쉬움','보통','어려움'], key='sudoku-club-v1', digits=[1,2,3,4,5,6,7,8,9];
 function fresh(level, puzzle=Sudoku.create(level)) {
-  return {...puzzle,level,values:[...puzzle.givens],notes:Array(81).fill(0),history:[],selected:puzzle.givens.indexOf(0),memo:false,elapsed:0,paused:false};
+  return {...puzzle,level,values:[...puzzle.givens],notes:Array(81).fill(0),history:[],mistakes:0,selected:puzzle.givens.indexOf(0),memo:false,elapsed:0,paused:false};
 }
 function load() {
   try {
@@ -26,7 +26,8 @@ function load() {
   } catch {}
   return fresh(0);
 }
-let state=load(), since=null;
+let state=load(), since=null, checkingEvent=null;
+state.mistakes ??= 0;
 function correct(i) {
   const n=state.values[i];
   if (!n) return false;
@@ -34,9 +35,9 @@ function correct(i) {
   return !Sudoku.indices.some(j=>j!==i && peers(i,j) && state.values[j]===n);
 }
 const solved=()=>state.values.every((_,i)=>correct(i));
-function score(level, seconds) {
+function score(level, seconds, mistakes) {
   const base=1000*(level+1);
-  return base+Math.floor(base*600/(600+Math.max(1,seconds)));
+  return Math.max(0,base+Math.floor(base*600/(600+Math.max(1,seconds)))-100*mistakes);
 }
 function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{}}
 function clock(){
@@ -78,7 +79,7 @@ function render(){
   $('result').hidden=!done;
   $('retry-score').hidden=true;
   if (done) {
-    if (!state.ranked) $('result').textContent='일반 게임 · '+score(state.level, Math.ceil(state.elapsed/1000)).toLocaleString()+'점';
+    if (!state.ranked) $('result').textContent='일반 게임 · '+score(state.level, Math.ceil(state.elapsed/1000), state.mistakes).toLocaleString()+'점';
     else {
       const rank=state.ranked;
       $('result').textContent=rank.result ? '전체 랭킹에 반영 · '+rank.result.points.toLocaleString()+'점' : rank.error || '점수 등록 중…';
@@ -90,21 +91,32 @@ function render(){
   $('pause').setAttribute('aria-label',state.paused?'계속하기':'일시 정지');
   $('note').setAttribute('aria-pressed',state.memo);
   $('note').disabled=locked;
-  $('undo').disabled=locked||!state.history.length;
+  $('undo').disabled=locked||Boolean(state.ranked?.pending)||!state.history.length;
   $('erase').disabled=locked||Boolean(state.givens[selected])||!(state.values[selected]||state.notes[selected]);
-  $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked);
+  $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked||Boolean(checkingEvent && state.ranked?.pending?.event===checkingEvent));
   [...$('levels').children].forEach((b,i)=>{b.classList.toggle('active',state.level===i);b.setAttribute('aria-pressed',state.level===i);});
   const pct=Math.round(100*state.values.filter((_,i)=>correct(i)).length/81);
+  $('mistakes').textContent='오답 '+state.mistakes+'회 · −'+(100*state.mistakes).toLocaleString()+'점';
   $('percent').textContent=pct+'%';$('progress').style.width=pct+'%';
   save();
 }
 function change(n){
   const i=state.selected;
   if(state.paused||solved())return;
+  if(state.ranked?.pending){checkRankedInput();return;}
   if(state.givens[i]){$('status').textContent='빈칸을 선택해 주세요.';return;}
   const memo=state.memo&&n!==0;
   if(memo&&state.values[i])return;
   if(!memo&&state.values[i]===n&&!state.notes[i])return;
+  if(state.ranked && !memo && n){
+    state.ranked.pending={event:crypto.randomUUID(), cell:i, digit:n};
+    save();
+    checkRankedInput();
+    return;
+  }
+  applyInput(i,n,memo);
+}
+function applyInput(i,n,memo) {
   state.history.push({i,values:[...state.values],notes:[...state.notes]});
   if(state.history.length>100)state.history.shift();
   if(memo)state.notes[i]^=1<<n;
@@ -112,7 +124,9 @@ function change(n){
     state.values[i]=n;state.notes[i]=0;
     if(correct(i))Sudoku.indices.forEach(j=>{if(peers(i,j))state.notes[j]&=~(1<<n);});
   }
-  $('status').textContent=!memo&&n&&!correct(i)?'다시 생각해 보세요.':'';
+  const wrong=!state.ranked && !memo && n && !correct(i);
+  if(wrong)state.mistakes++;
+  $('status').textContent=wrong?'오답이에요. 100점 감점됐어요.':'';
   syncClock();render();
   if(state.ranked && solved())submitScore();
 }
@@ -129,7 +143,7 @@ function requestGame(level){
 dialog.onclose=syncClock;
 $('confirm').onclick=()=>{dialog.close();if(confirmed)confirmed();};
 $('cancel').onclick=()=>dialog.close();
-$('help').onclick=()=>modal('게임 방법','각 가로줄, 세로줄, 3×3 구역에 1부터 9까지의 숫자가 한 번씩만 들어가도록 채우세요.\n\n빈칸을 누른 뒤 숫자를 선택하세요. 메모를 켜면 후보 숫자를 적거나 지울 수 있어요.','알겠어요',null);
+$('help').onclick=()=>modal('게임 방법','각 가로줄, 세로줄, 3×3 구역에 1부터 9까지의 숫자가 한 번씩만 들어가도록 채우세요.\n\n빈칸을 누른 뒤 숫자를 선택하세요. 오답을 입력할 때마다 100점이 차감돼요. 메모를 켜면 후보 숫자를 적거나 지울 수 있어요.','알겠어요',null);
 names.forEach((name,level)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{if(level!==state.level)requestGame(level);};$('levels').append(b);});
 digits.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>change(n);$('pad').append(b);});
 $('erase').onclick=()=>change(0);
