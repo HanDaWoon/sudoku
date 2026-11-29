@@ -113,6 +113,8 @@ async function submitScore() {
   submitting=rank.id;
   delete rank.error;render();
   try {
+    if(rank.outbox?.length)await flushMistakes(state);
+    if(state.ranked!==rank)return;
     const result=await rankingApi('finish',{id:rank.id,values:state.values});
     if(state.ranked!==rank)return;
     rank.result=result;
@@ -129,41 +131,56 @@ async function submitScore() {
 $('retry-score').onclick=submitScore;
 
 
-async function checkRankedInput() {
-  const rank=state.ranked, input=rank?.pending;
-  if (!input || checkingEvent===input.event) return;
-  checkingEvent=input.event;
-  $('status').textContent='입력을 확인하고 있어요.';
-  render();
-  try {
-    const answer=await rankingApi('attempt',{id:rank.id,...input});
-    if(state.ranked!==rank)return;
-    delete rank.pending;
-    state.mistakes=answer.mistakes;
-    if(answer.correct) applyInput(input.cell,input.digit,false);
-    else {
-      $('status').textContent='오답이에요. 100점 감점됐어요.';
-      render();
+// Keep the event ID until acknowledgement so retries cannot charge twice.
+const activeFlushes=new WeakMap();
+function flushMistakes(board) {
+  if(activeFlushes.has(board))return activeFlushes.get(board);
+  const rank=board.ranked;
+  const flush=(async()=>{
+    while(rank.outbox?.length){
+      const input=rank.outbox[0];
+      const answer=await rankingApi('attempt',{id:rank.id,...input});
+      rank.outbox.shift();
+      board.mistakes=answer.mistakes+rank.outbox.length;
+      if(state===board)save();
     }
-  } catch(e) {
-    if(state.ranked!==rank)return;
-    if(e.status===410 || e.status===409) delete rank.pending;
-    $('status').textContent=displayError(e)+(rank.pending?' 숫자 버튼을 눌러 다시 확인하세요.':'');
-    render();
-  } finally {
-    if(checkingEvent===input.event){
-      checkingEvent=null;
-      if(state.ranked===rank)render();
-    }
+  })().finally(()=>activeFlushes.delete(board));
+  activeFlushes.set(board,flush);
+  return flush;
+}
+async function syncMistakes(board){
+  try {await flushMistakes(board);}
+  catch(e){
+    if(state===board)$('status').textContent=displayError(e);
   }
+}
+function recordRankedMistake(input){
+  const rank=state.ranked;
+  (rank.outbox??=[]).push(input);
+  state.mistakes++;
+  $('status').textContent='오답이에요. 100점 감점됐어요.';
+  render();
+  syncMistakes(state);
 }
 function resumeRankedGame(){
   if(state.stage)return;
-  if(state.ranked?.pending)checkRankedInput();
+  // Resume a move saved by the previous, server-blocking input flow.
+  const pending=state.ranked?.pending;
+  if(pending){
+    delete state.ranked.pending;
+    if(solutionFor(state)[pending.cell]===pending.digit)applyInput(pending.cell,pending.digit,false);
+    else recordRankedMistake(pending);
+  }
+  if(state.ranked?.outbox?.length)syncMistakes(state);
   if(state.ranked && solved())submitScore();
   if(!state.ranked && !state.paused && !state.history.length && !state.mistakes &&
      state.values.every((n,i)=>n===state.givens[i]) && !state.notes.some(Boolean)){
     startRankedGame(state.level);
   }
 }
+window.addEventListener('online',()=>{
+  if(!state.ranked)return;
+  if(solved())submitScore();
+  else if(state.ranked.outbox?.length)syncMistakes(state);
+});
 resumeRankedGame();

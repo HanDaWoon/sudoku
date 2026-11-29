@@ -34,13 +34,16 @@ try {
   lastMode=localStorage.getItem(modeKey);
 } catch {}
 let state=(lastMode==='stage' && stageBoard) || rankedBoard || fresh(0);
-let since=null, checkingEvent=null;
+let since=null;
+const rankedSolutions=new WeakMap();
 state.mistakes ??= 0;
+function solutionFor(board) {
+  if (!board.ranked) return board.solution;
+  if (!rankedSolutions.has(board)) rankedSolutions.set(board,Sudoku.solve(board.givens));
+  return rankedSolutions.get(board);
+}
 function correct(i) {
-  const n=state.values[i];
-  if (!n) return false;
-  if (!state.ranked) return n===state.solution[i];
-  return !Sudoku.indices.some(j=>j!==i && peers(i,j) && state.values[j]===n);
+  return Boolean(state.values[i]) && state.values[i]===solutionFor(state)[i];
 }
 const solved=()=>state.values.every((_,i)=>correct(i));
 function score(level, seconds, mistakes) {
@@ -77,7 +80,7 @@ function render(){
     const notes=digits.filter(d=>state.notes[i]&(1<<d));
     b.setAttribute('aria-label', (row+1)+'행 '+(i%9+1)+'열, '+(n?(state.givens[i]?'주어진 숫자 ':'입력한 숫자 ')+n:'빈칸')+(notes.length?', 메모 '+notes.join(' '):''));
     if(!n && notes.length)b.innerHTML='<span class="notes">'+digits.map(d=>'<span>'+(notes.includes(d)?d:'')+'</span>').join('')+'</span>';
-    else b.textContent=n||'';
+    else if (b.textContent!==String(n||'')) b.textContent=n||'';
   });
   $('board').inert=locked;
   $('cover').hidden=!locked;
@@ -122,9 +125,9 @@ function render(){
   $('pause').setAttribute('aria-label',state.paused?'계속하기':'일시 정지');
   $('note').setAttribute('aria-pressed',state.memo);
   $('note').disabled=locked;
-  $('undo').disabled=locked||Boolean(state.ranked?.pending)||!state.history.length;
+  $('undo').disabled=locked||!state.history.length;
   $('erase').disabled=locked||Boolean(state.givens[selected])||!(state.values[selected]||state.notes[selected]);
-  $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked||Boolean(checkingEvent && state.ranked?.pending?.event===checkingEvent));
+  $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked);
   for (const button of $('levels').children) {
     const active = Number(button.dataset.level) === state.level;
     button.classList.toggle('active',active);
@@ -138,15 +141,12 @@ function render(){
 function change(n){
   const i=state.selected;
   if(state.paused||solved())return;
-  if(state.ranked?.pending){checkRankedInput();return;}
   if(state.givens[i]){$('status').textContent='빈칸을 선택해 주세요.';return;}
   const memo=state.memo&&n!==0;
   if(memo&&state.values[i])return;
   if(!memo&&state.values[i]===n&&!state.notes[i])return;
-  if(state.ranked && !memo && n){
-    state.ranked.pending={event:crypto.randomUUID(), cell:i, digit:n};
-    save();
-    checkRankedInput();
+  if(state.ranked && !memo && n && n!==solutionFor(state)[i]){
+    recordRankedMistake({event:crypto.randomUUID(),cell:i,digit:n});
     return;
   }
   applyInput(i,n,memo);
@@ -164,6 +164,7 @@ function applyInput(i,n,memo) {
   $('status').textContent=wrong?'오답이에요. 100점 감점됐어요.':'';
   syncClock();render();
   if(state.ranked && solved())submitScore();
+  else if(state.ranked?.outbox?.length)syncMistakes(state);
 }
 
 let confirmed=null;

@@ -9,7 +9,7 @@ const Sudoku = (() => {
     }
     return copy;
   }
-  function unique(board) {
+  function searchSolutions(board, limit, solution) {
     const used = Array(27).fill(0);
     board.forEach((n, i) => { if (n) units[i].forEach(u => used[u] |= 1 << n); });
     function search() {
@@ -26,9 +26,12 @@ const Sudoku = (() => {
           if (count === 1) break;
         }
       }
-      if (best < 0) return 1;
+      if (best < 0) {
+        if (solution) solution.push(...board);
+        return 1;
+      }
       let found = 0;
-      while (choices && found < 2) {
+      while (choices && found < limit) {
         const bit = choices & -choices;
         choices ^= bit;
         board[best] = Math.log2(bit);
@@ -39,7 +42,15 @@ const Sudoku = (() => {
       }
       return found;
     }
-    return search() === 1;
+    return search();
+  }
+  function solve(givens) {
+    const solution = [];
+    searchSolutions([...givens], 1, solution);
+    return solution;
+  }
+  function unique(board) {
+    return searchSolutions(board, 2) === 1;
   }
   function create(level) {
     const grouped = () => shuffle([0,1,2]).flatMap(g => shuffle([0,1,2]).map(k => 3*g+k));
@@ -61,5 +72,5 @@ const Sudoku = (() => {
     }
     return {solution, givens};
   }
-  return {indices, units, create};
+  return {indices, units, create, solve};
 })();
