@@ -154,22 +154,13 @@ async function syncMistakes(board){
     if(state===board)$('status').textContent=displayError(e);
   }
 }
-function recordRankedMistake(input){
-  const rank=state.ranked;
-  (rank.outbox??=[]).push(input);
-  state.mistakes++;
-  $('status').textContent='오답이에요. 100점 감점됐어요.';
-  render();
-  syncMistakes(state);
-}
 function resumeRankedGame(){
   if(state.stage)return;
   // Resume a move saved by the previous, server-blocking input flow.
   const pending=state.ranked?.pending;
   if(pending){
     delete state.ranked.pending;
-    if(solutionFor(state)[pending.cell]===pending.digit)applyInput(pending.cell,pending.digit,false);
-    else recordRankedMistake(pending);
+    applyInput(pending.cell,pending.digit,false,pending.event);
   }
   if(state.ranked?.outbox?.length)syncMistakes(state);
   if(state.ranked && solved())submitScore();

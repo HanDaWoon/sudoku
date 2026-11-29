@@ -78,7 +78,7 @@ function render(){
     b.tabIndex=!locked&&i===selected?0:-1;
     b.setAttribute('aria-pressed',i===selected);
     const notes=digits.filter(d=>state.notes[i]&(1<<d));
-    b.setAttribute('aria-label', (row+1)+'행 '+(i%9+1)+'열, '+(n?(state.givens[i]?'주어진 숫자 ':'입력한 숫자 ')+n:'빈칸')+(notes.length?', 메모 '+notes.join(' '):''));
+    b.setAttribute('aria-label', (row+1)+'행 '+(i%9+1)+'열, '+(n&&!correct(i)?'오답, ':'')+(n?(state.givens[i]?'주어진 숫자 ':'입력한 숫자 ')+n:'빈칸')+(notes.length?', 메모 '+notes.join(' '):''));
     if(!n && notes.length)b.innerHTML='<span class="notes">'+digits.map(d=>'<span>'+(notes.includes(d)?d:'')+'</span>').join('')+'</span>';
     else if (b.textContent!==String(n||'')) b.textContent=n||'';
   });
@@ -145,13 +145,9 @@ function change(n){
   const memo=state.memo&&n!==0;
   if(memo&&state.values[i])return;
   if(!memo&&state.values[i]===n&&!state.notes[i])return;
-  if(state.ranked && !memo && n && n!==solutionFor(state)[i]){
-    recordRankedMistake({event:crypto.randomUUID(),cell:i,digit:n});
-    return;
-  }
   applyInput(i,n,memo);
 }
-function applyInput(i,n,memo) {
+function applyInput(i,n,memo,eventId) {
   state.history.push({i,values:[...state.values],notes:[...state.notes]});
   if(state.history.length>100)state.history.shift();
   if(memo)state.notes[i]^=1<<n;
@@ -159,9 +155,13 @@ function applyInput(i,n,memo) {
     state.values[i]=n;state.notes[i]=0;
     if(correct(i))Sudoku.indices.forEach(j=>{if(peers(i,j))state.notes[j]&=~(1<<n);});
   }
-  const wrong=!state.ranked && !memo && n && !correct(i);
-  if(wrong)state.mistakes++;
-  $('status').textContent=wrong?'오답이에요. 100점 감점됐어요.':'';
+  if(!memo && n && !correct(i)){
+    state.mistakes++;
+    if(state.ranked){
+      (state.ranked.outbox??=[]).push({event:eventId??crypto.randomUUID(),cell:i,digit:n});
+    }
+  }
+  $('status').textContent='';
   syncClock();render();
   if(state.ranked && solved())submitScore();
   else if(state.ranked?.outbox?.length)syncMistakes(state);
