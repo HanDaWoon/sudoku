@@ -27,11 +27,10 @@
 <dialog><h2 id="dialog-title"></h2><p id="dialog-text"></p><div class="actions"><button id="cancel">취소</button><button id="confirm">확인</button></div></dialog>
 <dialog id="rank-dialog" aria-labelledby="rank-title">
 <div class="rank-head"><h2 id="rank-title">전체 플레이어 랭킹</h2><button id="rank-close" aria-label="닫기">×</button></div>
-<p class="rank-desc">브라우저별 최고 기록을 모아 상위 20위를 보여줍니다.</p>
+<p class="rank-desc">완료한 게임은 자동으로 등록됩니다. 브라우저별 최고 기록 상위 20위를 보여줍니다.</p>
 <div id="rank-list" aria-live="polite"></div>
-<form id="rank-form"><h3>랭킹 도전</h3><p>시작하면 현재 퍼즐을 교체합니다. 서버에서 잰 시간으로 점수를 매기며 도전은 24시간 동안 유효합니다.</p>
-<details><summary>점수 계산 방법</summary><p>기본 점수는 쉬움 1,000점, 보통 2,000점, 어려움 3,000점입니다. 여기에 기본 점수 × 600 ÷ (600 + 완료 시간(초))의 정수 부분을 더합니다. 오답 한 번당 100점을 빼며 최저 점수는 0점입니다. 동점이면 완료 시간이 짧은 기록이 앞섭니다.</p></details><div class="rank-fields"><label>공개 닉네임<input id="nickname" required maxlength="16" autocomplete="nickname" placeholder="닉네임 입력"></label>
-<label>난이도<select id="rank-level"><option value="0">쉬움</option><option value="1">보통</option><option value="2">어려움</option></select></label></div>
-<p id="rank-error" role="status"></p><button class="new" id="challenge">도전 시작</button></form>
+<form id="rank-form"><div class="rank-fields"><label>내 닉네임<input id="nickname" required maxlength="16" autocomplete="off"></label><button id="rename" class="new">수정</button></div><p id="rank-error" role="status"></p>
+<details><summary>점수 계산 방법</summary><p>기본 점수는 쉬움 1,000점, 보통 2,000점, 어려움 3,000점입니다. 여기에 기본 점수 × 600 ÷ (600 + 완료 시간(초))의 정수 부분을 더합니다. 오답 한 번당 100점을 빼며 최저 점수는 0점입니다. 동점이면 완료 시간이 짧은 기록이 앞섭니다.</p></details>
+</form>
 </dialog>
 <script src="puzzle.js"></script><script src="game.js"></script><script src="ranking.js"></script></body></html>

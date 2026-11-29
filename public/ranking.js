@@ -4,6 +4,19 @@ const profileKey='sudoku-club-profile';
 let profile;
 try { profile=JSON.parse(localStorage.getItem(profileKey)); } catch {}
 if (!profile?.id) profile={id:crypto.randomUUID(), name:''};
+if (!profile.name) {
+  const pick=items=>items[Math.floor(Math.random()*items.length)];
+  profile.name=pick(['느긋한','신나는','즐거운','씩씩한','빠른','고요한'])+
+    pick(['수달','여우','판다','펭귄','고래','토끼'])+String(Math.floor(Math.random()*10000)).padStart(4,'0');
+}
+function saveProfile(){try{localStorage.setItem(profileKey,JSON.stringify(profile));}catch{}}
+saveProfile();
+window.addEventListener('storage',event=>{
+  if(event.key===profileKey && event.newValue){
+    const updated=JSON.parse(event.newValue);
+    if(updated.id===profile.id)profile.name=updated.name;
+  }
+});
 let listRequest=0, submitting=null;
 
 async function rankingApi(path, body) {
@@ -51,7 +64,6 @@ async function refreshList() {
 }
 $('leaderboard').onclick=()=>{
   $('nickname').value=profile.name;
-  $('rank-level').value=state.level;
   $('rank-error').textContent='';
   rankDialog.showModal();syncClock();refreshList();
 };
@@ -59,24 +71,42 @@ $('rank-close').onclick=()=>rankDialog.close();
 rankDialog.onclose=syncClock;
 $('rank-form').onsubmit=async event=>{
   event.preventDefault();
-  const name=$('nickname').value.trim(), level=Number($('rank-level').value);
-  if (!name) {$('rank-error').textContent='공개할 닉네임을 입력해 주세요.';return;}
-  const button=$('challenge');
-  if (button.disabled) return;
+  const name=$('nickname').value.trim();
+  if (!name) {$('rank-error').textContent='닉네임을 입력해 주세요.';return;}
+  const button=$('rename');
+  if (button.disabled)return;
   button.disabled=true;
-  $('rank-error').textContent='퍼즐을 준비하고 있어요.';
   try {
-    const run=await rankingApi('start',{name,level,player:profile.id});
-    if (!rankDialog.open)return;
+    await rankingApi('rename',{player:profile.id,name});
     profile.name=name;
-    try {localStorage.setItem(profileKey,JSON.stringify(profile));} catch {}
-    settle();state=fresh(level,{givens:run.givens});
-    state.ranked={id:run.id,localStart:Date.now()};
-    $('status').textContent='랭킹 도전을 시작했어요. 앱을 닫아도 시간은 계속 흐릅니다.';
-    rankDialog.close();syncClock();render();
+    saveProfile();
+    $('nickname').value=name;
+    $('rank-error').textContent='닉네임을 수정했어요.';
+    refreshList();
   } catch(e) {$('rank-error').textContent=displayError(e);}
   finally {button.disabled=false;}
 };
+
+async function startRankedGame(level) {
+  const main=document.querySelector('main');
+  if(main.inert)return;
+  main.inert=true;
+  $('status').textContent='랭킹 퍼즐을 준비하고 있어요.';
+  try {
+    const run=await rankingApi('start',{name:profile.name,level,player:profile.id});
+    settle();
+    state=fresh(level,{givens:run.givens});
+    state.ranked={id:run.id,localStart:Date.now()};
+    $('status').textContent='';
+  } catch {
+    settle();
+    state=fresh(level);
+    $('status').textContent='랭킹에 연결할 수 없어 일반 게임을 시작했어요.';
+  } finally {
+    main.inert=false;
+    syncClock();render();
+  }
+}
 async function submitScore() {
   const rank=state.ranked;
   if(!rank||rank.result||rank.expired||submitting===rank.id||!solved())return;
@@ -128,3 +158,8 @@ async function checkRankedInput() {
   }
 }
 if(state.ranked?.pending)checkRankedInput();
+
+if(!state.ranked && !state.paused && !state.history.length && !state.mistakes &&
+   state.values.every((n,i)=>n===state.givens[i]) && !state.notes.some(Boolean)){
+  startRankedGame(state.level);
+}

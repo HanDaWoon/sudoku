@@ -95,7 +95,8 @@ dialog p { white-space: pre-line; font-size: 14px; line-height: 1.65; margin: 12
 #rank-form details { font-size: 13px; margin-bottom: 14px; }
 #rank-form summary { cursor: pointer; }
 #rank-error:empty { display: none; }
-#challenge { margin-top: 14px; }
+#rename { width: auto; }
+#rank-form details { margin-top: 14px; }
 @media (max-width: 410px) {
   #levels button { padding-inline: 9px; }
   .tools button { flex-direction: column; gap: 4px; min-height: 48px; font-size: 11px; }

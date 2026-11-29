@@ -6,6 +6,11 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const json = (data, status = 200) => Response.json(data, {status, headers: {"Cache-Control": "no-store"}});
 const error = (message, status) => json({message}, status);
 
+function validName(name) {
+  return typeof name === "string" && name.trim().length > 0 && [...name.trim()].length <= 16 &&
+    !/[\u0000-\u001f\u007f]/u.test(name);
+}
+
 function shuffle(values) {
   const items = [...values];
   for (let i = items.length - 1; i > 0; i--) {
@@ -39,6 +44,8 @@ export class Rankings extends DurableObject {
       run TEXT NOT NULL, event TEXT NOT NULL, cell INTEGER NOT NULL, digit INTEGER NOT NULL,
       PRIMARY KEY(run,event), FOREIGN KEY(run) REFERENCES runs(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS profiles (player TEXT PRIMARY KEY, name TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS run_player ON runs(player);
     CREATE INDEX IF NOT EXISTS run_age ON runs(started);
     CREATE TABLE IF NOT EXISTS best (
       player TEXT PRIMARY KEY, name TEXT NOT NULL, level INTEGER NOT NULL,
@@ -53,20 +60,33 @@ export class Rankings extends DurableObject {
       return json({entries: this.sql.exec(`SELECT name, level, points, seconds FROM best
         ORDER BY points DESC, seconds, finished, player LIMIT 20`).toArray()});
     }
-    if (request.method !== "POST" || !["/api/start","/api/attempt","/api/finish"].includes(path)) {
+    if (request.method !== "POST" || !["/api/rename","/api/start","/api/attempt","/api/finish"].includes(path)) {
       return error("요청 주소를 확인해 주세요.", 404);
     }
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return error("JSON 요청이 필요합니다.", 415);
     let body;
     try { body = await request.json(); } catch { return error("요청을 읽을 수 없습니다.", 400); }
     if (!body || typeof body !== "object") return error("입력값을 확인해 주세요.", 400);
+    if (path === "/api/rename") return this.rename(body);
     if (path === "/api/attempt") return this.attempt(body);
     return path === "/api/start" ? this.start(body) : this.finish(body);
   }
 
+  rename({player, name}) {
+    if (!uuid.test(player) || !validName(name)) return error("닉네임은 1~16자로 입력해 주세요.", 400);
+    name = name.trim();
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("INSERT INTO profiles(player,name) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET name=excluded.name", player, name);
+      this.sql.exec("UPDATE best SET name=? WHERE player=?", name, player);
+      this.sql.exec("UPDATE runs SET name=? WHERE player=? AND points IS NULL", name, player);
+    });
+    return json({name});
+  }
+
   start({player, name, level}) {
-    if (!uuid.test(player) || typeof name !== "string" || !name.trim() || [...name.trim()].length > 16 ||
-        /[\u0000-\u001f\u007f]/u.test(name) || ![0,1,2].includes(level)) return error("닉네임과 난이도를 확인해 주세요.", 400);
+    if (!uuid.test(player) || !validName(name) || ![0,1,2].includes(level)) return error("닉네임과 난이도를 확인해 주세요.", 400);
+    const saved = this.sql.exec("SELECT name FROM profiles WHERE player=?", player).toArray()[0];
+    name = saved?.name ?? name.trim();
     const started = Date.now(), id = crypto.randomUUID();
     const [givens, solution] = puzzle(level);
     this.sql.exec("DELETE FROM runs WHERE started < ?", started - DAY);

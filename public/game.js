@@ -130,15 +130,15 @@ function applyInput(i,n,memo) {
   syncClock();render();
   if(state.ranked && solved())submitScore();
 }
-function begin(level){settle();state=fresh(level);$('status').textContent='';syncClock();render();}
+
 let confirmed=null;
 function modal(title,body,label,action){
   $('dialog-title').textContent=title;$('dialog-text').textContent=body;$('confirm').textContent=label;
   confirmed=action;$('cancel').hidden=!action;dialog.setAttribute('aria-labelledby','dialog-title');dialog.showModal();syncClock();
 }
 function requestGame(level){
-  if((!state.history.length&&!state.ranked)||solved()){begin(level);return;}
-  modal('새 게임을 시작할까요?',names[level]+' 난이도의 새 퍼즐을 시작하면 현재 진행 내용이 사라집니다.','새 게임',()=>begin(level));
+  if((!state.history.length&&!state.ranked)||solved()){startRankedGame(level);return;}
+  modal('새 게임을 시작할까요?',names[level]+' 난이도의 새 퍼즐을 시작하면 현재 진행 내용이 사라집니다.','새 게임',()=>startRankedGame(level));
 }
 dialog.onclose=syncClock;
 $('confirm').onclick=()=>{dialog.close();if(confirmed)confirmed();};
@@ -151,9 +151,9 @@ $('note').onclick=()=>{state.memo=!state.memo;render();};
 $('undo').onclick=()=>{const step=state.history.pop();if(step){state.values=step.values;state.notes=step.notes;state.selected=step.i;$('status').textContent='';render();}};
 $('new').onclick=()=>requestGame(state.level);
 $('pause').onclick=()=>{state.paused=!state.paused;syncClock();render();};
-$('resume').onclick=()=>solved()?begin(state.level):$('pause').click();
+$('resume').onclick=()=>solved()?startRankedGame(state.level):$('pause').click();
 document.addEventListener('keydown',e=>{
-  if(document.querySelector("dialog[open]")||state.paused||solved()||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(document.querySelector("main").inert||document.querySelector("dialog[open]")||state.paused||solved()||e.ctrlKey||e.metaKey||e.altKey)return;
   if(/^[1-9]$/.test(e.key))change(Number(e.key));
   else if(['Backspace','Delete','0'].includes(e.key))change(0);
   else if(e.key.startsWith('Arrow')){
