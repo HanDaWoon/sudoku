@@ -57,16 +57,24 @@ nav svg { width: 20px; height: 20px; }
 .notes { color: #35455c; display: grid; grid-template-columns: repeat(3,1fr); width: 92%; height: 94%; align-items: center; font: 500 clamp(8px,1vw,12px)/1 var(--mono); }
 #cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--accent); }
 #cover.mosaic {
-  background-color: #dce3ef;
-  background-image:
-    repeating-conic-gradient(#71819938 0 25%, transparent 0 50%),
-    repeating-conic-gradient(#ffffff82 0 25%, transparent 0 50%),
-    repeating-conic-gradient(#68758544 0 25%, transparent 0 50%);
-  background-size: 11.111% 11.111%, 22.222% 22.222%, 33.333% 33.333%;
-  background-position: 0 0, 50% 0, 0 50%;
+  background: #f5f7fa;
+  border: 1px solid #d9dfe7;
+  isolation: isolate;
+}
+#cover.mosaic::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: linear-gradient(to right, #cbd3df 1px, transparent 1px),
+                    linear-gradient(to bottom, #cbd3df 1px, transparent 1px);
+  background-size: calc(100% / 9) calc(100% / 9);
+  mask-image: radial-gradient(ellipse at center, transparent 20%, #0008 85%);
 }
 .cover-actions { display: grid; justify-items: center; gap: 14px; }
-.mosaic .cover-actions { padding: 20px 28px; border-radius: 8px; background: #fff; }
+.mosaic .cover-actions { gap: 18px; }
+#cover.mosaic #cover-title { font-size: 18px; font-weight: 500; letter-spacing: -.04em; }
+#cover.mosaic #resume { border-radius: 24px; min-height: 44px; padding-inline: 24px; }
 #cover-title { font-size: 22px; }
 #cover button, #confirm, .new { border-radius: 5px; background: var(--ink); color: white; font-weight: 700; padding: 12px 18px; }
 #result { font-weight: 650; text-align: center; padding: 0 10px; }
