@@ -15,7 +15,7 @@ const paths = {
 };
 function icon(name) {return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';}
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML=icon(el.dataset.icon));
-const names=['쉬움','보통','어려움'], key='sudoku-club-v1', digits=[1,2,3,4,5,6,7,8,9];
+const names=['쉬움','보통','어려움','입문'], key='sudoku-club-v1', digits=[1,2,3,4,5,6,7,8,9];
 function fresh(level, puzzle=Sudoku.create(level)) {
   return {...puzzle,level,values:[...puzzle.givens],notes:Array(81).fill(0),history:[],mistakes:0,selected:puzzle.givens.indexOf(0),memo:false,elapsed:0,paused:false};
 }
@@ -36,7 +36,7 @@ function correct(i) {
 }
 const solved=()=>state.values.every((_,i)=>correct(i));
 function score(level, seconds, mistakes) {
-  const base=1000*(level+1);
+  const base=[1000,2000,3000,500][level];
   return Math.max(0,base+Math.floor(base*600/(600+Math.max(1,seconds)))-100*mistakes);
 }
 function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{}}
@@ -94,7 +94,11 @@ function render(){
   $('undo').disabled=locked||Boolean(state.ranked?.pending)||!state.history.length;
   $('erase').disabled=locked||Boolean(state.givens[selected])||!(state.values[selected]||state.notes[selected]);
   $('pad').querySelectorAll('button').forEach(b=>b.disabled=locked||Boolean(checkingEvent && state.ranked?.pending?.event===checkingEvent));
-  [...$('levels').children].forEach((b,i)=>{b.classList.toggle('active',state.level===i);b.setAttribute('aria-pressed',state.level===i);});
+  for (const button of $('levels').children) {
+    const active = Number(button.dataset.level) === state.level;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',active);
+  }
   const pct=Math.round(100*state.values.filter((_,i)=>correct(i)).length/81);
   $('mistakes').textContent='오답 '+state.mistakes+'회'+(state.mistakes?' · −'+(100*state.mistakes).toLocaleString()+'점':'');
   $('percent').textContent=pct+'%';$('progress').style.width=pct+'%';
@@ -144,7 +148,14 @@ dialog.onclose=syncClock;
 $('confirm').onclick=()=>{dialog.close();if(confirmed)confirmed();};
 $('cancel').onclick=()=>dialog.close();
 $('help').onclick=()=>modal('게임 방법','각 가로줄, 세로줄, 3×3 구역에 1부터 9까지의 숫자가 한 번씩만 들어가도록 채우세요.\n\n빈칸을 누른 뒤 숫자를 선택하세요. 오답을 입력할 때마다 100점이 차감돼요. 메모를 켜면 후보 숫자를 적거나 지울 수 있어요.','알겠어요',null);
-names.forEach((name,level)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{if(level!==state.level)requestGame(level);};$('levels').append(b);});
+// Display order is independent of IDs stored in saved games and rankings.
+for (const level of [3,0,1,2]) {
+  const button=document.createElement('button');
+  button.dataset.level=level;
+  button.textContent=names[level];
+  button.onclick=()=>{if(level!==state.level)requestGame(level);};
+  $('levels').append(button);
+}
 digits.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>change(n);$('pad').append(b);});
 $('erase').onclick=()=>change(0);
 $('note').onclick=()=>{state.memo=!state.memo;render();};

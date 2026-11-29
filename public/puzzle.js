@@ -46,11 +46,18 @@ const Sudoku = (() => {
     const rows = grouped(), cols = grouped(), digits = shuffle([1,2,3,4,5,6,7,8,9]);
     const solution = rows.flatMap(r => cols.map(c => digits[(3*r + Math.floor(r/3) + c) % 9]));
     const givens = [...solution];
+    const target = [43,35,28,56][level];
     let count = 81;
     for (const i of shuffle(indices)) {
+      if (level === 3) {
+        // Removing a forced digit gives beginners a single-candidate path in reverse.
+        const seen = new Set(indices.filter(j => j !== i && units[i].some(u => units[j].includes(u))).map(j => givens[j]));
+        seen.delete(0);
+        if (seen.size !== 8) continue;
+      }
       givens[i] = 0;
       if (!unique(givens)) givens[i] = solution[i];
-      else if (--count <= [43,35,28][level]) break;
+      else if (--count <= target) break;
     }
     return {solution, givens};
   }

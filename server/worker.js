@@ -84,7 +84,7 @@ export class Rankings extends DurableObject {
   }
 
   start({player, name, level}) {
-    if (!uuid.test(player) || !validName(name) || ![0,1,2].includes(level)) return error("닉네임과 난이도를 확인해 주세요.", 400);
+    if (!uuid.test(player) || !validName(name) || ![0,1,2,3].includes(level)) return error("닉네임과 난이도를 확인해 주세요.", 400);
     const saved = this.sql.exec("SELECT name FROM profiles WHERE player=?", player).toArray()[0];
     name = saved?.name ?? name.trim();
     const started = Date.now(), id = crypto.randomUUID();
@@ -123,7 +123,7 @@ export class Rankings extends DurableObject {
     if (values.join("") !== run.solution) return error("정답을 다시 확인해 주세요.", 422);
     if (run.points !== null) return json({points:run.points, seconds:run.seconds});
     const seconds = Math.max(1, Math.ceil((now - run.started) / 1000));
-    const base = 1000 * (run.level + 1);
+    const base = [1000,2000,3000,500][run.level];
     const points = Math.max(0, base + Math.floor(base * 600 / (600 + seconds)) - 100 * this.mistakeCount(id));
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("UPDATE runs SET points=?, seconds=? WHERE id=?", points, seconds, id);
