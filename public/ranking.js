@@ -154,8 +154,34 @@ async function syncMistakes(board){
     if(state===board)$('status').textContent=displayError(e);
   }
 }
+async function setRankedPause(target){
+  const rank=state.ranked;
+  if(!rank || pauseInFlight===rank)return;
+  pauseInFlight=rank;
+  rank.pauseTarget=target;
+  rank.frozenAt??=Date.now();
+  state.paused=true;
+  syncClock();render();
+  try {
+    const result=await rankingApi('pause',{id:rank.id,paused:target});
+    if(state.ranked!==rank)return;
+    const now=Date.now();
+    rank.localStart=now-result.elapsed;
+    if(target)rank.frozenAt=now;
+    else delete rank.frozenAt;
+    state.paused=target;
+    delete rank.pauseTarget;
+    $('status').textContent='';
+  } catch(e){
+    if(state.ranked===rank)$('status').textContent=displayError(e);
+  } finally {
+    if(pauseInFlight===rank)pauseInFlight=null;
+    if(state.ranked===rank){syncClock();render();}
+  }
+}
 function resumeRankedGame(){
   if(state.stage)return;
+  if(state.ranked?.pauseTarget!==undefined)setRankedPause(state.ranked.pauseTarget);
   // Resume a move saved by the previous, server-blocking input flow.
   const pending=state.ranked?.pending;
   if(pending){

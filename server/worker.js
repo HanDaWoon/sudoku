@@ -44,6 +44,9 @@ export class Rankings extends DurableObject {
       run TEXT NOT NULL, event TEXT NOT NULL, cell INTEGER NOT NULL, digit INTEGER NOT NULL,
       PRIMARY KEY(run,event), FOREIGN KEY(run) REFERENCES runs(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS pauses (
+      run TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE, since INTEGER, total INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS profiles (player TEXT PRIMARY KEY, name TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS run_player ON runs(player);
     CREATE INDEX IF NOT EXISTS run_age ON runs(started);
@@ -60,13 +63,14 @@ export class Rankings extends DurableObject {
       return json({entries: this.sql.exec(`SELECT name, level, points, seconds FROM best
         ORDER BY points DESC, seconds, finished, player LIMIT 20`).toArray()});
     }
-    if (request.method !== "POST" || !["/api/rename","/api/start","/api/attempt","/api/finish"].includes(path)) {
+    if (request.method !== "POST" || !["/api/rename","/api/start","/api/pause","/api/attempt","/api/finish"].includes(path)) {
       return error("요청 주소를 확인해 주세요.", 404);
     }
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return error("JSON 요청이 필요합니다.", 415);
     let body;
     try { body = await request.json(); } catch { return error("요청을 읽을 수 없습니다.", 400); }
     if (!body || typeof body !== "object") return error("입력값을 확인해 주세요.", 400);
+    if (path === "/api/pause") return this.pause(body);
     if (path === "/api/rename") return this.rename(body);
     if (path === "/api/attempt") return this.attempt(body);
     return path === "/api/start" ? this.start(body) : this.finish(body);
@@ -93,6 +97,22 @@ export class Rankings extends DurableObject {
     this.sql.exec("INSERT INTO runs(id,player,name,level,solution,started) VALUES(?,?,?,?,?,?)",
       id, player, name.trim(), level, solution.join(""), started);
     return json({id, started, givens}, 201);
+  }
+
+  pause({id, paused}) {
+    if (!uuid.test(id) || typeof paused !== "boolean") return error("일시정지 요청을 확인해 주세요.", 400);
+    const now = Date.now();
+    const run = this.sql.exec("SELECT started, points FROM runs WHERE id=?", id).toArray()[0];
+    if (!run || now-run.started > DAY) return error("랭킹 도전이 만료됐어요.", 410);
+    if (run.points !== null) return error("이미 완료된 도전입니다.", 409);
+    if (paused) {
+      this.sql.exec(`INSERT INTO pauses(run,since) VALUES(?,?)
+        ON CONFLICT(run) DO UPDATE SET since=excluded.since WHERE pauses.since IS NULL`, id, now);
+    } else {
+      this.sql.exec("UPDATE pauses SET total=total+?-since, since=NULL WHERE run=? AND since IS NOT NULL", now, id);
+    }
+    const timer = this.sql.exec("SELECT since,total FROM pauses WHERE run=?", id).toArray()[0];
+    return json({elapsed:(timer?.since ?? now)-run.started-(timer?.total ?? 0)});
   }
 
   mistakeCount(id) {
@@ -122,7 +142,9 @@ export class Rankings extends DurableObject {
     if (!run || now - run.started > DAY) return error("도전 시간이 만료됐어요. 새 도전을 시작해 주세요.", 410);
     if (values.join("") !== run.solution) return error("정답을 다시 확인해 주세요.", 422);
     if (run.points !== null) return json({points:run.points, seconds:run.seconds});
-    const seconds = Math.max(1, Math.ceil((now - run.started) / 1000));
+    const pause = this.sql.exec("SELECT since,total FROM pauses WHERE run=?", id).toArray()[0];
+    if (pause?.since != null) return error("게임을 재개한 후 제출해 주세요.", 409);
+    const seconds = Math.max(1, Math.ceil((now - run.started - (pause?.total ?? 0)) / 1000));
     const base = [1000,2000,3000,500][run.level];
     const points = Math.max(0, base + Math.floor(base * 600 / (600 + seconds)) - 100 * this.mistakeCount(id));
     this.ctx.storage.transactionSync(() => {

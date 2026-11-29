@@ -34,7 +34,7 @@ try {
   lastMode=localStorage.getItem(modeKey);
 } catch {}
 let state=(lastMode==='stage' && stageBoard) || rankedBoard || fresh(0);
-let since=null;
+let since=null, pauseInFlight=null;
 const rankedSolutions=new WeakMap();
 state.mistakes ??= 0;
 function solutionFor(board) {
@@ -54,7 +54,7 @@ function save(){try{localStorage.setItem(state.stage ? stageKey : key,JSON.strin
 function clock(){
   const ms=state.elapsed+(since===null?0:performance.now()-since);
   const seconds=state.ranked
-    ? state.ranked.result?.seconds ?? Math.max(0,Math.floor((Date.now()-state.ranked.localStart)/1000))
+    ? state.ranked.result?.seconds ?? Math.max(0,Math.floor(((state.ranked.frozenAt ?? Date.now())-state.ranked.localStart)/1000))
     : Math.floor(ms/1000);
   $('time').textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
@@ -84,9 +84,13 @@ function render(){
   });
   $('board').inert=locked;
   $('cover').hidden=!locked;
-  $('cover-title').textContent=done?'퍼즐을 완성했어요!':'잠시 쉬어가세요';
+  $('cover').classList.toggle('mosaic',state.paused && !done);
+  $('cover-title').textContent=done?'퍼즐을 완성했어요!':'일시정지';
   $('resume').textContent=done?'다음 퍼즐':'계속하기';
-  $('pause').disabled=done||Boolean(state.ranked);
+  const syncing=pauseInFlight===state.ranked && Boolean(state.ranked);
+  $('pause').disabled=done||syncing;
+  $('resume').disabled=syncing;
+  if(state.ranked?.pauseTarget===true && !syncing)$('resume').textContent='일시정지 다시 시도';
   $('result').hidden=!done;
   $('retry-score').hidden=true;
   if (done) {
@@ -223,7 +227,11 @@ $('rank-play').onclick=()=>{
   resumeRankedGame();
 };
 $('new').onclick=()=>state.stage?selectStage(state.stage):requestGame(state.level);
-$('pause').onclick=()=>{state.paused=!state.paused;syncClock();render();};
+$('pause').onclick=()=>{
+  if(state.ranked)return setRankedPause(state.ranked.pauseTarget ?? !state.paused);
+  state.paused=!state.paused;
+  syncClock();render();
+};
 $('resume').onclick=()=>{
   if(!solved())return $('pause').click();
   if(state.stage)enterBoard(newStage(Math.min(state.stage+1,stages.length)));
