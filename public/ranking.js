@@ -35,38 +35,81 @@ async function rankingApi(path, body) {
 function displayError(e) {
   return e instanceof TypeError || e.name==='TimeoutError' ? '네트워크 연결을 확인하고 다시 시도해 주세요.' : e.message;
 }
-function showTable(entries) {
+function showTable(entries,stageMode) {
   const container=$('rank-list');
   if (!entries.length) {container.textContent='아직 기록이 없어요. 첫 기록에 도전하세요.';return;}
   const wrap=document.createElement('div'), table=document.createElement('table');
   wrap.className='rank-list-wrap';
   const header=table.createTHead().insertRow();
-  for (const label of ['순위','닉네임','난이도','시간','점수']) {
+  for (const label of (stageMode ? ['순위','닉네임','클리어 레벨'] : ['순위','닉네임','난이도','시간','점수'])) {
     const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th);
   }
   const body=table.createTBody();
-  entries.forEach((entry,i)=>{
+  entries.forEach(entry=>{
     const row=body.insertRow();
-    const duration=Math.floor(entry.seconds/60)+'분 '+entry.seconds%60+'초';
-    for (const value of [i+1,entry.name,names[entry.level],duration,entry.points.toLocaleString()]){
+    const values=stageMode ? [entry.position,entry.name,entry.stage+'레벨'] :
+      [entry.position,entry.name,names[entry.level],Math.floor(entry.seconds/60)+'분 '+entry.seconds%60+'초',entry.points.toLocaleString()];
+    for (const value of values){
       row.insertCell().textContent=value;
     }
   });
   wrap.append(table);container.replaceChildren(wrap);
 }
+let standingsMode='rank';
+const pendingKey='sudoku-stage-result-'+profile.id;
+let pendingStage=null, stageUpload=null;
+try {pendingStage=JSON.parse(localStorage.getItem(pendingKey));}catch{}
+function queueStageResult(board){
+  if(!pendingStage || board.stage>=pendingStage.stage){
+    pendingStage={stage:board.stage,values:[...board.values]};
+    try {localStorage.setItem(pendingKey,JSON.stringify(pendingStage));}catch{}
+  }
+  syncStageResult().catch(()=>{}); // Retain offline completions for the next connection.
+}
+function syncStageResult(){
+  if(!stageUpload && pendingStage){
+    stageUpload=(async()=>{
+      while(pendingStage){
+        const record=pendingStage;
+        await rankingApi('stage-finish',{...record,player:profile.id,name:profile.name});
+        if(record===pendingStage){
+          pendingStage=null;
+          try {localStorage.removeItem(pendingKey);}catch{}
+        }
+      }
+    })().finally(()=>{stageUpload=null;});
+  }
+  return stageUpload;
+}
 async function refreshList() {
   const version=++listRequest;
+  const stageMode=standingsMode==='stage';
+  $('rank-list-tab').setAttribute('aria-pressed',!stageMode);
+  $('stage-list-tab').setAttribute('aria-pressed',stageMode);
+  $('rank-form').querySelector('details').hidden=stageMode;
+  $('rank-description').textContent=stageMode?'최고 클리어 레벨 기준 상위 20명입니다. 같은 레벨은 공동 순위예요.':'개인 최고 점수 기준 상위 20명입니다.';
+  $('my-standing').textContent='';
   $('rank-list').textContent='기록을 불러오는 중…';
   try {
-    const {entries}=await rankingApi('ranking');
-    if(version===listRequest)showTable(entries);
+    if(stageMode)await syncStageResult();
+    const {entries,mine}=await rankingApi('standings',{mode:stageMode?'stage':'rank',player:profile.id});
+    if(version!==listRequest)return;
+    $('my-standing').textContent=mine?'내 순위 · '+mine.position+'위 · '+(stageMode?mine.stage+'레벨':mine.points.toLocaleString()+'점'):'내 순위 · 첫 완료 기록을 기다리고 있어요.';
+    showTable(entries,stageMode);
   } catch(e) {if(version===listRequest)$('rank-list').textContent=displayError(e);}
 }
+$('rank-list-tab').onclick=()=>{standingsMode='rank';refreshList();};
+$('stage-list-tab').onclick=()=>{standingsMode='stage';refreshList();};
 $('leaderboard').onclick=()=>{
+  standingsMode=state.stage?'stage':'rank';
   $('nickname').value=profile.name;
   $('rank-error').textContent='';
   rankDialog.showModal();syncClock();refreshList();
 };
+window.addEventListener('online',()=>syncStageResult()?.catch(()=>{}));
+const savedStage=state.stage?state:stageBoard;
+if(savedStage?.stage && savedStage.values.every((v,i)=>v===savedStage.solution[i]))queueStageResult(savedStage);
+else syncStageResult()?.catch(()=>{});
 $('rank-close').onclick=()=>rankDialog.close();
 rankDialog.onclose=syncClock;
 $('rank-form').onsubmit=async event=>{

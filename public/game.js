@@ -167,6 +167,7 @@ function applyInput(i,n,memo,eventId) {
   }
   $('status').textContent='';
   syncClock();render();
+  if(state.stage && solved())queueStageResult(state);
   if(state.ranked && solved())submitScore();
   else if(state.ranked?.outbox?.length)syncMistakes(state);
 }

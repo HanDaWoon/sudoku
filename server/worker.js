@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import "../public/stages.js";
 import templates from "./templates.json";
 
 const DAY = 86400000;
@@ -47,6 +48,10 @@ export class Rankings extends DurableObject {
     CREATE TABLE IF NOT EXISTS pauses (
       run TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE, since INTEGER, total INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS stage_best (
+      player TEXT PRIMARY KEY, name TEXT NOT NULL, stage INTEGER NOT NULL, reached INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS stage_order ON stage_best(stage DESC, reached, player);
     CREATE TABLE IF NOT EXISTS profiles (player TEXT PRIMARY KEY, name TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS run_player ON runs(player);
     CREATE INDEX IF NOT EXISTS run_age ON runs(started);
@@ -63,17 +68,45 @@ export class Rankings extends DurableObject {
       return json({entries: this.sql.exec(`SELECT name, level, points, seconds FROM best
         ORDER BY points DESC, seconds, finished, player LIMIT 20`).toArray()});
     }
-    if (request.method !== "POST" || !["/api/rename","/api/start","/api/pause","/api/attempt","/api/finish"].includes(path)) {
+    if (request.method !== "POST" || !["/api/standings","/api/stage-finish","/api/rename","/api/start","/api/pause","/api/attempt","/api/finish"].includes(path)) {
       return error("요청 주소를 확인해 주세요.", 404);
     }
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return error("JSON 요청이 필요합니다.", 415);
     let body;
     try { body = await request.json(); } catch { return error("요청을 읽을 수 없습니다.", 400); }
     if (!body || typeof body !== "object") return error("입력값을 확인해 주세요.", 400);
+    if (path === "/api/standings") return this.standings(body);
+    if (path === "/api/stage-finish") return this.finishStage(body);
     if (path === "/api/pause") return this.pause(body);
     if (path === "/api/rename") return this.rename(body);
     if (path === "/api/attempt") return this.attempt(body);
     return path === "/api/start" ? this.start(body) : this.finish(body);
+  }
+
+  standings({mode, player}) {
+    if (!uuid.test(player) || !["rank","stage"].includes(mode)) return error("순위 요청을 확인해 주세요.", 400);
+    const source = mode === "rank"
+      ? "SELECT *, ROW_NUMBER() OVER (ORDER BY points DESC, seconds, finished, player) AS position FROM best"
+      : "SELECT *, RANK() OVER (ORDER BY stage DESC) AS position FROM stage_best";
+    const order = mode === "rank" ? "position" : "position, reached, player";
+    const columns = mode === "rank" ? "points, seconds, level" : "stage";
+    const entries = this.sql.exec(`WITH ranked AS (${source}) SELECT name, ${columns}, position
+      FROM ranked ORDER BY ${order} LIMIT 20`).toArray();
+    const mine = this.sql.exec(`WITH ranked AS (${source}) SELECT name, ${columns}, position
+      FROM ranked WHERE player=?`, player).toArray()[0] ?? null;
+    return json({entries,mine});
+  }
+
+  finishStage({player, name, stage, values}) {
+    if (!uuid.test(player) || !validName(name) || !Number.isInteger(stage) || stage < 1 ||
+        stage > globalThis.SudokuStages.length || !Array.isArray(values) || values.length !== 81 ||
+        !values.every(n => Number.isInteger(n) && n >= 1 && n <= 9)) return error("레벨 기록을 확인해 주세요.", 400);
+    if (values.join("") !== globalThis.SudokuStages[stage-1][1]) return error("레벨 정답을 확인해 주세요.", 422);
+    const profile = this.sql.exec("SELECT name FROM profiles WHERE player=?", player).toArray()[0];
+    this.sql.exec(`INSERT INTO stage_best(player,name,stage,reached) VALUES(?,?,?,?)
+      ON CONFLICT(player) DO UPDATE SET name=excluded.name, stage=excluded.stage, reached=excluded.reached
+      WHERE excluded.stage > stage_best.stage`, player, profile?.name ?? name.trim(), stage, Date.now());
+    return json({saved:true});
   }
 
   rename({player, name}) {
@@ -81,6 +114,7 @@ export class Rankings extends DurableObject {
     name = name.trim();
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("INSERT INTO profiles(player,name) VALUES(?,?) ON CONFLICT(player) DO UPDATE SET name=excluded.name", player, name);
+      this.sql.exec("UPDATE stage_best SET name=? WHERE player=?", name, player);
       this.sql.exec("UPDATE best SET name=? WHERE player=?", name, player);
       this.sql.exec("UPDATE runs SET name=? WHERE player=? AND points IS NULL", name, player);
     });
